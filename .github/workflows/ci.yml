@@ -1,30 +1,71 @@
-name:  CI  with  Maven
+# Name des Workflows – so taucht er im "Actions"-Tab auf GitHub auf
+name: CI with Maven
+
+# "on" legt fest, WANN der Workflow automatisch startet (die Auslöser / Trigger)
 on:
-push:
-branches:  [  "main"  ]
-pull_request:
-branches:  [  "main"  ]
-workflow_dispatch:
+  # Bei jedem Push ...
+  push:
+    # ... aber nur, wenn auf den Branch "main" gepusht wird
+    branches: [ "main" ]
+  # Bei jedem Pull Request ...
+  pull_request:
+    # ... der in den Branch "main" gemergt werden soll
+    branches: [ "main" ]
+  # Erlaubt, den Workflow zusätzlich per Knopfdruck im Actions-Tab manuell zu starten
+  workflow_dispatch:
+
+# Rechte des automatisch erzeugten GITHUB_TOKEN einschränken (Sicherheit: so wenig wie nötig)
 permissions:
-contents:  read
+  # Der Workflow darf den Repo-Inhalt nur lesen, nicht verändern
+  contents: read
+
+# Verhindert, dass mehrere Läufe für denselben Branch gleichzeitig laufen
 concurrency:
-group:  ${{  github.workflow  }}-${{  github.ref  }}
-cancel-in-progress:  true
+  # Läufe mit gleichem Workflow-Namen + gleichem Branch/Ref bilden eine Gruppe
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Startet ein neuer Lauf in der Gruppe, wird der alte, noch laufende abgebrochen (spart Zeit)
+  cancel-in-progress: true
+
+# Umgebungsvariablen, die im ganzen Workflow verfügbar sind (zentral an einer Stelle änderbar)
 env:
-JDK_VERSION:  '25'
-JDK_DIST:  'temurin'
+  # Gewünschte Java-Version
+  JDK_VERSION: '25'
+  # Welche Java-Distribution (Temurin = freies OpenJDK-Build von Eclipse Adoptium)
+  JDK_DIST: 'temurin'
+
+# Die eigentlichen Aufgaben (Jobs) des Workflows
 jobs:
-build-test:
-name:  Build  and  Test
-runs-on:  ubuntu-latest
-steps:
--  name:  Checkout
-uses:  actions/checkout@v7
--  name:  Set  up  JDK  ${{  env.JDK_DIST  }}  version  ${{  env.JDK_VERSION  }}  and  Maven  cache
-uses:  actions/setup-java@v6
-with:
-java-version:  ${{  env.JDK_VERSION  }}
-distribution:  ${{  env.JDK_DIST  }}
-cache:  'maven'
--  name:  Run  Maven  verify
-run:  ./mvnw  --batch-mode  --no-transfer-progress  verify
+  # Interne ID des Jobs (frei wählbar)
+  build-test:
+    # Anzeigename des Jobs in der GitHub-Oberfläche
+    name: Build and Test
+    # Auf welcher Maschine der Job läuft: eine frische, von GitHub gestellte Ubuntu-VM
+    runs-on: ubuntu-latest
+    # Die Schritte, die nacheinander auf dieser VM ausgeführt werden
+    steps:
+      # Schritt 1: Anzeigename
+      - name: Checkout
+        # Fertige Action, die den Code deines Repos auf die VM kopiert (sonst wäre sie leer)
+        uses: actions/checkout@v7
+
+      # Schritt 2: Anzeigename (die ${{ ... }} werden durch die Werte aus "env" ersetzt)
+      - name: Set up JDK ${{ env.JDK_DIST }} version ${{ env.JDK_VERSION }} and Maven cache
+        # Fertige Action, die Java installiert
+        uses: actions/setup-java@v6
+        # Parameter für diese Action
+        with:
+          # Welche Java-Version installiert werden soll (hier: 25)
+          java-version: ${{ env.JDK_VERSION }}
+          # Welche Distribution (hier: temurin)
+          distribution: ${{ env.JDK_DIST }}
+          # Speichert heruntergeladene Maven-Abhängigkeiten (~/.m2) zwischen Läufen -> spätere Läufe sind schneller
+          cache: 'maven'
+
+      # Schritt 3: Anzeigename
+      - name: Run Maven verify
+        # Shell-Befehl: führt Maven über den Maven Wrapper (mvnw) aus
+        #   --batch-mode           -> nicht-interaktiv, keine Farben/Eingabeaufforderungen (passend für CI)
+        #   --no-transfer-progress -> keine endlosen Download-Fortschrittsbalken im Log
+        #   verify                 -> Maven-Phase: kompilieren, Tests ausführen, Paket bauen und prüfen
+        # Schlägt ein Test fehl, schlägt der ganze Workflow fehl (rotes X auf GitHub)
+        run: ./mvnw --batch-mode --no-transfer-progress verify
